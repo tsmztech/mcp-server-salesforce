@@ -124,6 +124,9 @@ export interface ManageFieldArgs {
   grantAccessTo?: string[];
 }
 
+// Escape a value for use inside a single-quoted SOQL string literal.
+const soqlString = (value: string): string => value.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+
 // Helper function to set field permissions (simplified version of the one in manageFieldPermissions.ts)
 async function grantFieldPermissions(conn: any, objectName: string, fieldName: string, profileNames: string[]): Promise<{success: boolean; message: string}> {
   try {
@@ -134,7 +137,7 @@ async function grantFieldPermissions(conn: any, objectName: string, fieldName: s
     const profileQuery = await conn.query(`
       SELECT Id, Name 
       FROM Profile 
-      WHERE Name IN (${profileNames.map(name => `'${name}'`).join(', ')})
+      WHERE Name IN (${profileNames.map(name => `'${soqlString(name)}'`).join(', ')})
     `);
 
     if (profileQuery.records.length === 0) {
@@ -153,10 +156,10 @@ async function grantFieldPermissions(conn: any, objectName: string, fieldName: s
           WHERE ParentId IN (
             SELECT Id FROM PermissionSet 
             WHERE IsOwnedByProfile = true 
-            AND ProfileId = '${profile.Id}'
+            AND ProfileId = '${soqlString(profile.Id)}'
           )
-          AND Field = '${fullFieldName}'
-          AND SobjectType = '${objectName}'
+          AND Field = '${soqlString(fullFieldName)}'
+          AND SobjectType = '${soqlString(objectName)}'
           LIMIT 1
         `);
 
@@ -173,7 +176,7 @@ async function grantFieldPermissions(conn: any, objectName: string, fieldName: s
           const permSetQuery = await conn.query(`
             SELECT Id FROM PermissionSet 
             WHERE IsOwnedByProfile = true 
-            AND ProfileId = '${profile.Id}'
+            AND ProfileId = '${soqlString(profile.Id)}'
             LIMIT 1
           `);
 
