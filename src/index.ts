@@ -77,9 +77,14 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
 
     switch (name) {
       case "salesforce_search_objects": {
-        const { searchPattern } = args as { searchPattern: string };
+        const searchArgs = args as Record<string, unknown>;
+        const searchPattern = searchArgs.searchPattern as string;
         if (!searchPattern) throw new Error('searchPattern is required');
-        return await handleSearchObjects(conn, searchPattern);
+        return await handleSearchObjects(conn, {
+          searchPattern,
+          limit: searchArgs.limit as number | undefined,
+          offset: searchArgs.offset as number | undefined,
+        });
       }
 
       case "salesforce_describe_object": {
@@ -99,7 +104,8 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
           fields: queryArgs.fields as string[],
           whereClause: queryArgs.whereClause as string | undefined,
           orderBy: queryArgs.orderBy as string | undefined,
-          limit: queryArgs.limit as number | undefined
+          limit: queryArgs.limit as number | undefined,
+          offset: queryArgs.offset as number | undefined,
         };
         return await handleQueryRecords(conn, validatedArgs);
       }
@@ -237,7 +243,9 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
         const validatedArgs: ReadApexArgs = {
           className: apexArgs.className as string | undefined,
           namePattern: apexArgs.namePattern as string | undefined,
-          includeMetadata: apexArgs.includeMetadata as boolean | undefined
+          includeMetadata: apexArgs.includeMetadata as boolean | undefined,
+          limit: apexArgs.limit as number | undefined,
+          offset: apexArgs.offset as number | undefined,
         };
 
         return await handleReadApex(conn, validatedArgs);
@@ -267,7 +275,9 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
         const validatedArgs: ReadApexTriggerArgs = {
           triggerName: triggerArgs.triggerName as string | undefined,
           namePattern: triggerArgs.namePattern as string | undefined,
-          includeMetadata: triggerArgs.includeMetadata as boolean | undefined
+          includeMetadata: triggerArgs.includeMetadata as boolean | undefined,
+          limit: triggerArgs.limit as number | undefined,
+          offset: triggerArgs.offset as number | undefined,
         };
 
         return await handleReadApexTrigger(conn, validatedArgs);

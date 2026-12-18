@@ -10,7 +10,15 @@ export const SEARCH_OBJECTS: Tool = {
       searchPattern: {
         type: "string",
         description: "Search pattern to find objects (e.g., 'Account Coverage' will find objects like 'AccountCoverage__c')"
-      }
+      },
+      limit: {
+        type: "number",
+        description: "Maximum number of matching objects to return after filtering (slice from offset).",
+      },
+      offset: {
+        type: "number",
+        description: "Number of matching objects to skip after filtering before applying limit.",
+      },
     },
     required: ["searchPattern"]
   },
@@ -19,7 +27,54 @@ export const SEARCH_OBJECTS: Tool = {
   }
 };
 
-export async function handleSearchObjects(conn: any, searchPattern: string) {
+export interface SearchObjectsArgs {
+  searchPattern: string;
+  limit?: number;
+  offset?: number;
+}
+
+function validatePaginationNumber(
+  value: number | undefined,
+  name: string,
+): string | undefined {
+  if (value == null) return undefined;
+  if (value < 0 || !Number.isInteger(value)) {
+    return `${name} must be a non-negative integer`;
+  }
+  return undefined;
+}
+
+/** Slice filtered object search results (exported for testing). */
+export function paginateSearchResults<T>(
+  items: T[],
+  offset?: number,
+  limit?: number,
+): T[] {
+  const start = offset ?? 0;
+  if (limit != null) {
+    return items.slice(start, start + limit);
+  }
+  return items.slice(start);
+}
+
+export async function handleSearchObjects(conn: any, args: SearchObjectsArgs) {
+  const { searchPattern, limit, offset } = args;
+
+  const limitError = validatePaginationNumber(limit, "limit");
+  if (limitError) {
+    return {
+      content: [{ type: "text", text: limitError }],
+      isError: true,
+    };
+  }
+  const offsetError = validatePaginationNumber(offset, "offset");
+  if (offsetError) {
+    return {
+      content: [{ type: "text", text: offsetError }],
+      isError: true,
+    };
+  }
+
   // Get list of all objects
   const describeGlobal = await conn.describeGlobal();
   
@@ -37,25 +92,36 @@ export async function handleSearchObjects(conn: any, searchPattern: string) {
     );
   });
 
-  if (matchingObjects.length === 0) {
+  const page = paginateSearchResults<SalesforceObject>(matchingObjects, offset, limit);
+
+  if (page.length === 0) {
+    const text =
+      matchingObjects.length === 0
+        ? `No Salesforce objects found matching "${searchPattern}".`
+        : `No objects in this page for "${searchPattern}" (offset ${offset ?? 0} past ${matchingObjects.length} match(es)).`;
     return {
       content: [{
         type: "text",
-        text: `No Salesforce objects found matching "${searchPattern}".`
+        text,
       }],
       isError: false,
     };
   }
 
   // Format the output
-  const formattedResults = matchingObjects.map((obj: SalesforceObject) => 
+  const formattedResults = page.map((obj: SalesforceObject) => 
     `${obj.name}${obj.custom ? ' (Custom)' : ''}\n  Label: ${obj.label}`
   ).join('\n\n');
+
+  const totalNote =
+    page.length < matchingObjects.length
+      ? ` (showing ${page.length} of ${matchingObjects.length} matches)`
+      : "";
 
   return {
     content: [{
       type: "text",
-      text: `Found ${matchingObjects.length} matching objects:\n\n${formattedResults}`
+      text: `Found ${page.length} matching objects${totalNote}:\n\n${formattedResults}`
     }],
     isError: false,
   };
