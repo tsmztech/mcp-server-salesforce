@@ -51,6 +51,11 @@ Note: When using relationship fields:
       limit: {
         type: "number",
         description: "Maximum number of records to return",
+      },
+      offset: {
+        type: "number",
+        description:
+          "Number of records to skip before returning results (appends SOQL OFFSET). Salesforce allows OFFSET values from 0 through 2,000 only.",
       }
     },
     required: ["objectName", "fields"]
@@ -66,6 +71,18 @@ export interface QueryArgs {
   whereClause?: string;
   orderBy?: string;
   limit?: number;
+  offset?: number;
+}
+
+/** Builds the SOQL string for a record query (exported for testing). */
+export function buildQuerySoql(args: QueryArgs): string {
+  const { objectName, fields, whereClause, orderBy, limit, offset } = args;
+  let soql = `SELECT ${fields.join(', ')} FROM ${objectName}`;
+  if (whereClause) soql += ` WHERE ${whereClause}`;
+  if (orderBy) soql += ` ORDER BY ${orderBy}`;
+  if (limit) soql += ` LIMIT ${limit}`;
+  if (offset != null) soql += ` OFFSET ${offset}`;
+  return soql;
 }
 
 // Helper function to validate relationship field syntax
@@ -122,9 +139,19 @@ function formatRelationshipResults(record: any, field: string, prefix = ''): str
 }
 
 export async function handleQueryRecords(conn: any, args: QueryArgs) {
-  const { objectName, fields, whereClause, orderBy, limit } = args;
+  const { objectName, fields } = args;
 
   try {
+    if (args.offset != null && (args.offset < 0 || !Number.isInteger(args.offset))) {
+      return {
+        content: [{
+          type: "text",
+          text: "offset must be a non-negative integer",
+        }],
+        isError: true,
+      };
+    }
+
     // Validate relationship field syntax
     const validation = validateRelationshipFields(fields);
     if (!validation.isValid) {
@@ -137,11 +164,7 @@ export async function handleQueryRecords(conn: any, args: QueryArgs) {
       };
     }
 
-    // Construct SOQL query
-    let soql = `SELECT ${fields.join(', ')} FROM ${objectName}`;
-    if (whereClause) soql += ` WHERE ${whereClause}`;
-    if (orderBy) soql += ` ORDER BY ${orderBy}`;
-    if (limit) soql += ` LIMIT ${limit}`;
+    const soql = buildQuerySoql(args);
 
     const result = await conn.query(soql);
     
