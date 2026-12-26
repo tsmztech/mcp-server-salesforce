@@ -46,7 +46,17 @@ Notes:
       includeMetadata: {
         type: "boolean",
         description: "Whether to include metadata about the Apex triggers"
-      }
+      },
+      limit: {
+        type: "number",
+        description:
+          "When listing triggers (no triggerName), maximum rows to return. Appends SOQL LIMIT.",
+      },
+      offset: {
+        type: "number",
+        description:
+          "When listing triggers (no triggerName), rows to skip. Appends SOQL OFFSET (Salesforce maximum 2,000).",
+      },
     }
   },
   annotations: {
@@ -58,6 +68,32 @@ export interface ReadApexTriggerArgs {
   triggerName?: string;
   namePattern?: string;
   includeMetadata?: boolean;
+  limit?: number;
+  offset?: number;
+}
+
+function appendListPagination(query: string, args: ReadApexTriggerArgs): string {
+  if (args.limit != null) {
+    if (args.limit < 0 || !Number.isInteger(args.limit)) {
+      throw new Error("limit must be a non-negative integer");
+    }
+    query += ` LIMIT ${args.limit}`;
+  }
+  if (args.offset != null) {
+    if (args.offset < 0 || !Number.isInteger(args.offset)) {
+      throw new Error("offset must be a non-negative integer");
+    }
+    query += ` OFFSET ${args.offset}`;
+  }
+  return query;
+}
+
+/** Appends listing pagination clauses to an ApexTrigger SOQL query (exported for testing). */
+export function appendApexTriggerListPagination(
+  query: string,
+  args: ReadApexTriggerArgs,
+): string {
+  return appendListPagination(query, args);
 }
 
 /**
@@ -144,6 +180,7 @@ export async function handleReadApexTrigger(conn: any, args: ReadApexTriggerArgs
       
       // Order by name
       query += ` ORDER BY Name`;
+      query = appendListPagination(query, args);
       
       const result = await conn.query(query);
       
